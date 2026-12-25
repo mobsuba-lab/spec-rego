@@ -66,16 +66,25 @@ const COLLECTIONS = new Set(['ArrayTerm', 'ObjectTerm', 'SetTerm']);
 // evalLiteral ('literal': a literal's kind, 'With' for one with modifiers, 'Not' for a negated one) does for nodes
 // of `kind`. `run` gets the same arguments and, last, `next`: a function of no argument that gives what the
 // evaluation before it gives. Several registrations of one kind chain, the latest asked first.
+// interceptFirst puts `run` in front of all of them, however late they register: a rewrite every one should see.
 const intercepts = new Map();
+const firsts = new Map();
+const chains = new Map();
 
-/** Registers `run(node, env, next)` (`run(term, value, env, next)` for 'match') in front of the evaluation of `kind`. */
-export function intercept(table, kind, run) {
+function register(map, table, kind, run) {
   const key = `${table}:${kind}`;
-  intercepts.set(key, [...(intercepts.get(key) ?? []), run]);
+  map.set(key, [...(map.get(key) ?? []), run]);
+  chains.set(key, [...(intercepts.get(key) ?? []), ...(firsts.get(key) ?? [])]);
 }
 
+/** Registers `run(node, env, next)` (`run(term, value, env, next)` for 'match') in front of the evaluation of `kind`. */
+export const intercept = (table, kind, run) => register(intercepts, table, kind, run);
+
+/** Registers `run` like intercept, but in front of every run registered with intercept, later ones included. */
+export const interceptFirst = (table, kind, run) => register(firsts, table, kind, run);
+
 function intercepted(table, kind, base, args) {
-  const chain = intercepts.get(`${table}:${kind}`);
+  const chain = chains.get(`${table}:${kind}`);
   if (chain === undefined) return base(...args);
   const from = (i) => (i < 0 ? base(...args) : chain[i](...args, () => from(i - 1)));
   return from(chain.length - 1);
