@@ -21,6 +21,16 @@ export function onStageError(review) {
   reviews.push(review);
 }
 
+const starters = [];
+
+/**
+ * Registers `start(program)`, run before the first stage: a check OPA makes while it parses, whose error comes
+ * before any compile error (the METADATA blocks of L095-annotations).
+ */
+export function beforeStages(start) {
+  starters.push(start);
+}
+
 const finishers = [];
 
 /** Registers `finish(program)`, run once every stage has passed: a last rewrite of the compiled program. */
@@ -37,6 +47,7 @@ export function compileProgram(modules, query) {
   if (complete !== null && typeof complete === 'object' && typeof complete.prepare === 'function') {
     complete.prepare(program);
   }
+  for (const start of starters) start(program);
   for (const name of STAGES) {
     const stage = stageOf(name);
     if (stage === undefined) continue;
